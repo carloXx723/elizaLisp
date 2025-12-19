@@ -7,11 +7,9 @@
 (use-package :split-sequence)
 
 ;; ====================================================================
-;; 1. BASE DE CONOCIMIENTOS UNIFICADA
+;; 1. BASE DE CONOCIMIENTOS 
 ;; ====================================================================
 
-;; Aquí he mezclado tu árbol genealógico con el de Los Simpson
-;; para que Eliza pueda responder sobre ambos mundos.
 
 (defparameter *padre*
   '((alberto carlos) (alberto karla)
@@ -20,7 +18,6 @@
     (alejandro aria) (alejandro gael)
     (cesar renata) (cesar alison)
     (raul sofia)
-    ;; Datos Simpson
     (homero bart) (homero lisa) (homero maggie)
     (abe homero)
     (clancy marge) (clancy patty) (clancy selma)
@@ -33,7 +30,6 @@
     (carmen aria) (carmen gael)
     (irma renata) (irma alison)
     (blaneg sofia)
-    ;; Datos Simpson
     (marge bart) (marge lisa) (marge maggie)
     (mona homero)
     (jacqueline marge) (jacqueline patty) (jacqueline selma)
@@ -44,13 +40,11 @@
     (cesar irma) (irma cesar)
     (raul blaneg) (blaneg raul)
     (alberto rosalinda) (rosalinda alberto)
-    ;; Datos Simpson
     (homero marge) (marge homero)
     (abe mona) (mona abe)
     (clancy jacqueline) (jacqueline clancy)
     (bob selma) (selma bob)))
 
-;; --- RELACIONES SOCIALES (Simpson) ---
 (defparameter *amigos*
   '((homero lenny) (homero carl) (lenny carl)
     (bart milhouse) (lisa janey)
@@ -65,7 +59,6 @@
 (defparameter *vecinos*
   '((bart milhouse) (lisa milhouse)))
 
-;; --- TRABAJO Y SERIE ---
 (defparameter *trabajos*
   '((homero planta_nuclear)
     (marge ama_de_casa)
@@ -85,7 +78,7 @@
     (ciudad springfield)))
 
 ;; ====================================================================
-;; 2. FUNCIONES LÓGICAS
+;; 2. FUNCIONES 
 ;; ====================================================================
 
 (defun padres (x y) (or (member (list x y) *padre* :test #'equal) (member (list x y) *madre* :test #'equal)))
@@ -108,7 +101,6 @@
 (defun esposo (x y) (and (member (list x y) *esposos* :test #'equal) (some (lambda (c) (padre-de x c)) (mapcar #'second *padre*))))
 (defun esposa (x y) (and (member (list x y) *esposos* :test #'equal) (some (lambda (c) (madre-de x c)) (mapcar #'second *madre*))))
 
-;; Helpers para listas simétricas y diccionarios
 (defun check-sym-rel (x y db)
   (or (member (list x y) db :test #'equal)
       (member (list y x) db :test #'equal)))
@@ -122,6 +114,160 @@
 
 (defun dato-serie (clave)
   (second (assoc clave *info-serie* :test #'equal)))
+
+;; ====================================================================
+;; Sistema experto
+;; ====================================================================
+
+(defparameter *sintomas-confirmados* nil) 
+
+(defparameter *base-medica*
+  '((gripe
+     :sintomas (fiebre dolor_cabeza congestion)
+     :riesgo bajo
+     :tratamiento "Reposo, hidratacion, paracetamol y aislamiento.")
+    
+    (alergia
+     :sintomas (estornudos picazon_ojos congestion)
+     :riesgo bajo
+     :tratamiento "Antihistaminicos y evitar el alergeno conocido.")
+    
+    (migrana
+     :sintomas (dolor_cabeza sensibilidad_luz nauseas)
+     :riesgo medio
+     :tratamiento "Medicacion especifica, ambiente oscuro y tranquilo.")
+    
+    (resfriado
+     :sintomas (estornudos congestion dolor_garganta)
+     :riesgo bajo
+     :tratamiento "Liquidos calientes, descongestionantes y vitamina C.")
+    
+    (difteria
+     :sintomas (dificultad_respirar dolor_garganta fiebre)
+     :riesgo alto
+     :tratamiento "Antibioticos, reposo, aislamiento y atencion medica inmediata.")
+    
+    (escoliosis
+     :sintomas (hombros_desiguales dolor_espalda mala_postura)
+     :riesgo medio
+     :tratamiento "Ejercicios posturales, fisioterapia y en casos severos cirugia.")
+    
+    (hipermetropia
+     :sintomas (vision_borrosa dolor_ojos dolor_cabeza)
+     :riesgo bajo
+     :tratamiento "Uso de lentes correctivos y revision oftalmologica periodica.")))
+
+(defun sym-to-str (sym)
+  (string-downcase (substitute #\Space #\_ (symbol-name sym))))
+
+(defun obtener-todos-sintomas ()
+  "Extrae una lista única de todos los síntomas posibles de la BD"
+  (remove-duplicates 
+   (mapcan (lambda (entry) (copy-list (getf (cdr entry) :sintomas))) 
+           *base-medica*)))
+
+(defun sintoma-exclusivo-p (sintoma)
+  "Verifica si un síntoma pertenece a una sola enfermedad (Lógica de Prolog)"
+  (let ((count 0)
+        (enfermedad-detectada nil))
+    (dolist (entry *base-medica*)
+      (when (member sintoma (getf (cdr entry) :sintomas))
+        (incf count)
+        (setf enfermedad-detectada (car entry))))
+    (if (= count 1) enfermedad-detectada nil)))
+
+(defun calcular-probabilidad (enfermedad sintomas-paciente)
+  "Calcula % de coincidencia: (Síntomas coincidentes / Total síntomas enfermedad)"
+  (let* ((datos (cdr (assoc enfermedad *base-medica*)))
+         (sintomas-enf (getf datos :sintomas))
+         (total (length sintomas-enf))
+         (coincidencias (count-if (lambda (s) (member s sintomas-paciente)) sintomas-enf)))
+    (if (> total 0)
+        (* (/ coincidencias total) 100.0)
+        0)))
+
+(defun determinar-severidad (coincidencias)
+  (cond ((>= coincidencias 3) "Severa")
+        ((= coincidencias 2) "Moderada")
+        (t "Leve")))
+
+(defun generar-recomendacion (riesgo)
+  (case riesgo
+    (alto "RIESGO ALTO. Requiere atencion medica inmediata.")
+    (medio "Riesgo Medio. Consulta a tu medico pronto.")
+    (bajo "Riesgo Bajo. Sigue los cuidados habituales.")
+    (t "Consulta a un medico.")))
+
+(defun ejecutar-diagnostico ()
+  (setf *sintomas-confirmados* nil) 
+  (format t "~%--- INICIANDO DIAGNOSTICO MEDICO ---~%")
+  (format t "Responde 'si' o 'no' a los siguientes sintomas.~%~%")
+  
+  (let ((sintomas-posibles (obtener-todos-sintomas))
+        (diagnostico-exclusivo nil))
+    
+    (loop for s in sintomas-posibles do
+         (format t "¿Tienes ~a? (si/no): " (sym-to-str s))
+         (force-output)
+         (let ((resp (read-line)))
+           (when (string-equal (string-trim " " resp) "si")
+             (push s *sintomas-confirmados*)
+             (let ((excl (sintoma-exclusivo-p s)))
+               (when excl
+                 (setf diagnostico-exclusivo excl)
+                 (return))))))
+
+    (format t "~%==============================================~%")
+    (format t "DIAGNOSTICO FINAL~%")
+
+    (if *sintomas-confirmados*
+        (format t "Resumen de sintomas: ~{~a~^, ~}~%" 
+                (mapcar #'sym-to-str (reverse *sintomas-confirmados*)))
+        (format t "No se detectaron sintomas.~%"))
+
+    (if diagnostico-exclusivo
+        (mostrar-resultado diagnostico-exclusivo 100.0 t)
+        (let ((ranking nil))
+          (dolist (entry *base-medica*)
+            (let* ((enf (car entry))
+                   (prob (calcular-probabilidad enf *sintomas-confirmados*)))
+              (when (> prob 0)
+                (push (list enf prob) ranking))))
+          
+          (setf ranking (sort ranking #'> :key #'second))
+          
+          (format t "~%Probabilidades por enfermedad:~%")
+          (if ranking
+              (dolist (r ranking)
+                (format t "- ~a: ~,2f%~%" (string-upcase (symbol-name (first r))) (second r)))
+              (format t "- Ninguna coincidencia.~%"))
+          (format t "----------------------------------------------~%")
+
+          (if ranking
+              (let ((ganador (first (first ranking)))
+                    (score (second (first ranking))))
+                (mostrar-resultado ganador score nil))
+              (format t "No pude determinar una enfermedad con los sintomas dados.~%"))))))
+
+(defun mostrar-resultado (enfermedad probabilidad es-exclusivo)
+  (let* ((datos (cdr (assoc enfermedad *base-medica*)))
+         (tratamiento (getf datos :tratamiento))
+         (riesgo (getf datos :riesgo))
+         (sintomas-enf (getf datos :sintomas))
+         (coincidencias (count-if (lambda (s) (member s *sintomas-confirmados*)) sintomas-enf))
+         (severidad (determinar-severidad coincidencias)))
+
+    (if es-exclusivo
+        (format t "Detectado por SINTOMA EXCLUSIVO.~%")
+        (format t "Probabilidad calculada: ~,2f%~%" probabilidad))
+    
+    (format t "Enfermedad: ~a~%" (string-upcase (symbol-name enfermedad)))
+    (format t "Severidad : ~a~%" severidad)
+    (format t "Recomendacion: ~a~%" (generar-recomendacion riesgo))
+    (format t "TRATAMIENTO: ~a~%" tratamiento)
+    (format t "==============================================~%~%")
+    
+    (list "Diagnostico" "completado.")))
 
 ;; ====================================================================
 ;; 3. MOTOR DE PROCESAMIENTO
@@ -168,7 +314,6 @@
 (defun str-to-sym (str)
   (intern (string-upcase str)))
 
-;; --- Resolvers ---
 
 (defun solve-family-query (indices input)
   (let* ((p1-str (get-token-at input (nth 0 indices))) 
@@ -192,7 +337,6 @@
       ((string= rel-str "primo") (setf result (primo p1 p2)))
       ((string= rel-str "esposo") (setf result (esposo p1 p2)))
       ((string= rel-str "esposa") (setf result (esposa p1 p2)))
-      ;; Agregamos aqui las sociales para aprovechar la estructura
       ((string= rel-str "amigo") (setf result (amigo-de p1 p2)))
       ((string= rel-str "companero") (setf result (companero-de p1 p2)))
       ((string= rel-str "vecino") (setf result (vecino-de p1 p2)))
@@ -211,7 +355,7 @@
         (list "No" "se" "en" "que" "trabaja" p1-str))))
 
 (defun solve-trivia-query (indices input)
-  (let* ((k-str (get-token-at input (nth 0 indices))) ;; Ej: "creador", "genero"
+  (let* ((k-str (get-token-at input (nth 0 indices))) 
          (key (str-to-sym k-str))
          (val (dato-serie key)))
     (if val
@@ -231,12 +375,12 @@
        (t (list (princ-to-string e)))))
    resp))
 
-;; --- MANEJADOR DE BANDERAS ACTUALIZADO ---
 (defun handle-flag (flag indices input)
   (case flag
-    (flagFam  (solve-family-query indices input)) ;; Fam y Amigos
-    (flagJob  (solve-job-query indices input))    ;; NUEVO: Trabajos
-    (flagInfo (solve-trivia-query indices input)) ;; NUEVO: Trivia
+    (flagFam  (solve-family-query indices input))
+    (flagJob  (solve-job-query indices input))
+    (flagInfo (solve-trivia-query indices input))
+    (flagDoctor (ejecutar-diagnostico)) 
     (flagLike (let ((arg (and indices (get-token-at input (first indices))))) 
                 (list "No" "estoy" "segura" "si" "me" "gustan" arg)))
     (flagDo   (let ((arg (and indices (get-token-at input (first indices)))))
@@ -253,57 +397,68 @@
 
 (defparameter *templates*
   (list
-   ;; --- CONSULTAS DE TRABAJO (NUEVO) ---
+
+  (list (list 'me 'siento 'mal)
+         (list 'flagDoctor) nil)
+
+   (list (list 'tengo 'sintomas)
+         (list 'flagDoctor) nil)
+
+   (list (list 'estoy 'enfermo)
+         (list 'flagDoctor) nil)
+   
+   (list (list 'ayudame 'doctor)
+         (list 'flagDoctor) nil)
+
    ;; "En que trabaja Homero"
    (list (list 'en 'que 'trabaja (list 's))
          (list 'flagJob)
          (list 3)) ;; Índice del nombre
 
-   ;; --- CONSULTAS DE SERIE (NUEVO) ---
    ;; "Quien es el creador de la serie"
    (list (list 'quien 'es 'el (list 's) 'de 'la 'serie)
          (list 'flagInfo)
-         (list 3)) ;; Índice de "creador"
+         (list 3)) 
    
    ;; "Cual es el genero de la serie"
    (list (list 'cual 'es 'el (list 's) 'de 'la 'serie)
          (list 'flagInfo)
          (list 3))
 
-   ;; "Cual es el pais de origen" (simplificado)
+   ;; "Cual es el pais de origen" 
    (list (list 'cual 'es 'el (list 's))
          (list 'flagInfo)
          (list 3))
 
-   ;; --- CONSULTAS FAMILIARES / SOCIALES ---
-   ;; Ej: "Carlos es hijo de Alberto" o "Bart es amigo de Milhouse"
+   ;; Carlos es hijo de Alberto Bart es amigo de Milhouse
    (list (list (list 's) 'es (list 's) 'de (list 's))
          (list 'flagFam)
-         (list 0 2 4)) ;; Persona1, Relación, Persona2
-
-   ;; Ej: "Es Carlos hijo de Alberto"
+         (list 0 2 4))
+   ;; Es Carlos hijo de Alberto
    (list (list 'es (list 's) (list 's) 'de (list 's))
          (list 'flagFam)
          (list 1 2 4))
 
-   ;; --- SALUDOS ---
    (list (list 'buenos 'dias)
          (list "Buenos" "dias" "como" "estas" "?") nil)
 
    (list (list 'buenas 'tardes)
          (list "Buenas" "tardes" "como" "estas" "?") nil)
 
-   (list (list 'hola 'eliza)
-         (list "Hola" "como" "estas" "?") nil)
-
     (list (list 'hola)
          (list "Hola" "como" "estas" "?") nil)
+
+      (list (list 'hola 'eliza)
+         (list "Hola" "como" "estas" "?") nil)
+
+     (list (list 'hola (list 's))
+         (list "Hola" "como" "estas" "tu" "?")
+         nil)
 
    (list (list 'hola 'eliza 'soy (list 's))
          (list "Hola" 0 "como" "estas" "?") 
          (list 3))
 
-   ;; --- ESTADOS DE ANIMO ---
    (list (list 'bien)
          (list "Me" "alegro") nil)
 
@@ -316,23 +471,20 @@
    (list (list 'me 'siento 'triste)
          (list "Quieres" "contarme" "que" "te" "hace" "sentirte" "asi" "?") nil)
 
-   ;; --- CONVERSACION GENERAL ---
    (list (list 'como 'estas)
          (list "Estoy" "bien" "gracias" "y" "tu" "?") nil)
 
    (list (list 'quien 'eres)
          (list "Soy" "Eliza" "y" "conozco" "a" "Los" "Simpson" "y" "tu" "arbol" "genealogico.") nil)
 
-   ;; --- DESPEDIDAS ---
    (list (list 'adios)
          (list "Adios") nil)
 
    (list (list 'bye)
          (list "Bye") nil)
 
-   ;; --- FALLBACK ---
    (list nil
-         (list "No" "entiendo," "puedes" "preguntar" "quien" "es" "padre" "de" "quien," "o" "en" "que" "trabajan.") nil)))
+          (list "Por" "favor" "explica" "un" "poco" "mas" ".") nil)))
 
 (defun find-matching-template (input)
   (find-if (lambda (tpl)
@@ -345,7 +497,7 @@
     (let ((resp (second tpl))
           (indices (third tpl)))
       (if (and (symbolp (first resp))
-               (member (first resp) '(flagLike flagDo flagIs flagEres flagFam flagJob flagInfo)))
+               (member (first resp) '(flagLike flagDo flagIs flagEres flagFam flagJob flagInfo flagDoctor)))
           (format t "~{~a~^ ~}~%" (handle-flag (first resp) indices input))
           (format t "~{~a~^ ~}~%"
                   (build-response-from-resp resp indices input))))))
@@ -364,5 +516,4 @@
             (return))
            (t (respond-to tokens)))))))
 
-;; Llamada final
 (eliza-loop)
